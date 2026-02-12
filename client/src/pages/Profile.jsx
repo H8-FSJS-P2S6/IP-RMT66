@@ -1,0 +1,259 @@
+import { useState, useEffect, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useDispatch, useSelector } from 'react-redux';
+import { Container, Row, Col, Button, Card, Spinner } from 'react-bootstrap';
+import { ArrowLeft, GearFill, GridFill } from 'react-bootstrap-icons';
+import Swal from 'sweetalert2';
+import PostCard from '../components/PostCard';
+import EditPostModal from '../components/EditPostModal';
+import { fetchPosts, deletePost } from '../store/postsSlice';
+import { logout, initializeAuth } from '../store/authSlice';
+
+const Profile = () => {
+  const navigate = useNavigate();
+  const dispatch = useDispatch();
+  
+  // Redux state
+  const { posts, loading } = useSelector(state => state.posts);
+  const { user, isAuthenticated } = useSelector(state => state.auth);
+  
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [selectedPost, setSelectedPost] = useState(null);
+
+  useEffect(() => {
+    // Initialize auth from token
+    dispatch(initializeAuth());
+    
+    // Fetch posts
+    dispatch(fetchPosts());
+  }, [dispatch]);
+
+  useEffect(() => {
+    // Redirect if not authenticated
+    if (!isAuthenticated) {
+      navigate('/login');
+    }
+  }, [isAuthenticated, navigate]);
+
+  // Filter posts for current user
+  const userPosts = useMemo(() => {
+    if (!user?.id) return [];
+    return posts.filter(post => post.UserId === user.id);
+  }, [posts, user]);
+
+  const handleEditPost = (post) => {
+    setSelectedPost(post);
+    setShowEditModal(true);
+  };
+
+  const handlePostUpdated = () => {
+    dispatch(fetchPosts());
+  };
+
+  const handleDeletePost = async (postId) => {
+    const result = await Swal.fire({
+      title: 'Are you sure?',
+      text: 'This post will be permanently deleted',
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonColor: '#d33',
+      cancelButtonColor: '#667eea',
+      confirmButtonText: 'Yes, delete it!',
+      cancelButtonText: 'Cancel',
+      background: 'rgba(255, 255, 255, 0.95)',
+      backdrop: 'rgba(102, 126, 234, 0.4)',
+    });
+
+    if (result.isConfirmed) {
+      try {
+        await dispatch(deletePost(postId)).unwrap();
+        
+        Swal.fire({
+          icon: 'success',
+          title: 'Deleted!',
+          text: 'Your post has been deleted',
+          timer: 1500,
+          showConfirmButton: false,
+          background: 'rgba(255, 255, 255, 0.95)',
+          backdrop: 'rgba(102, 126, 234, 0.4)',
+        });
+      } catch (error) {
+        Swal.fire({
+          icon: 'error',
+          title: 'Failed to delete',
+          text: error || 'Something went wrong',
+          background: 'rgba(255, 255, 255, 0.95)',
+          backdrop: 'rgba(102, 126, 234, 0.4)',
+        });
+      }
+    }
+  };
+
+
+  const handleLogout = () => {
+    Swal.fire({
+      title: 'Are you sure?',
+      text: 'You will be logged out',
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonColor: '#667eea',
+      cancelButtonColor: '#d33',
+      confirmButtonText: 'Yes, logout',
+      cancelButtonText: 'Cancel',
+      background: 'rgba(255, 255, 255, 0.95)',
+      backdrop: 'rgba(102, 126, 234, 0.4)',
+    }).then((result) => {
+      if (result.isConfirmed) {
+        dispatch(logout());
+        Swal.fire({
+          icon: 'success',
+          title: 'Logged out successfully!',
+          timer: 1500,
+          showConfirmButton: false,
+          background: 'rgba(255, 255, 255, 0.95)',
+          backdrop: 'rgba(102, 126, 234, 0.4)',
+        });
+        setTimeout(() => {
+          navigate('/login');
+        }, 1500);
+      }
+    });
+  };
+
+  return (
+    <div style={{ 
+      minHeight: '100vh',
+      background: 'linear-gradient(-45deg, #667eea, #764ba2, #f093fb, #4facfe)',
+      backgroundSize: '400% 400%',
+      animation: 'gradient 15s ease infinite'
+    }}>
+      <Container fluid className="py-4" style={{ maxWidth: '800px' }}>
+        {/* Header with Username */}
+        <Card 
+          className="shadow-lg border-0 mb-4"
+          style={{
+            background: 'rgba(255, 255, 255, 0.95)',
+            backdropFilter: 'blur(20px)',
+            borderRadius: '20px',
+          }}
+        >
+          <Card.Body className="p-3">
+            <div className="d-flex align-items-center justify-content-between">
+              <Button
+                variant="link"
+                onClick={() => navigate('/')}
+                className="text-dark p-0"
+                style={{ fontSize: '24px', textDecoration: 'none' }}
+              >
+                <ArrowLeft />
+              </Button>
+              <div className="d-flex align-items-center">
+                <div 
+                  className="rounded-circle d-flex align-items-center justify-content-center me-2"
+                  style={{
+                    width: '40px',
+                    height: '40px',
+                    background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+                    fontSize: '18px',
+                    color: 'white',
+                    fontWeight: 'bold'
+                  }}
+                >
+                  {user?.username?.charAt(0).toUpperCase() || 'U'}
+                </div>
+                <div>
+                  <h5 className="mb-0 fw-bold">{user?.username || 'User'}</h5>
+                  <small className="text-muted">{userPosts.length} posts</small>
+                </div>
+              </div>
+              <Button
+                variant="link"
+                onClick={handleLogout}
+                className="text-danger p-0"
+                style={{ fontSize: '20px', textDecoration: 'none' }}
+                title="Logout"
+              >
+                <GearFill />
+              </Button>
+            </div>
+          </Card.Body>
+        </Card>
+
+        {/* Posts Section Title */}
+        <div className="mb-3">
+          <h4 className="text-white fw-bold">
+            <GridFill className="me-2" />
+            My Posts
+          </h4>
+        </div>
+
+        {/* Posts Grid */}
+        {loading ? (
+          <Card 
+            className="shadow-lg border-0 text-center py-5"
+            style={{
+              background: 'rgba(255, 255, 255, 0.95)',
+              backdropFilter: 'blur(20px)',
+              borderRadius: '20px',
+            }}
+          >
+            <Card.Body>
+              <Spinner animation="border" variant="primary" size="lg" />
+              <p className="mt-3 text-muted">Loading posts...</p>
+            </Card.Body>
+          </Card>
+        ) : posts.length === 0 ? (
+          <Card 
+            className="shadow-lg border-0 text-center py-5"
+            style={{
+              background: 'rgba(255, 255, 255, 0.95)',
+              backdropFilter: 'blur(20px)',
+              borderRadius: '20px',
+            }}
+          >
+            <Card.Body>
+              <GridFill size={60} className="text-muted mb-3" />
+              <h5 className="text-muted">No posts yet</h5>
+              <p className="text-muted mb-4">Start sharing your moments!</p>
+              <Button
+                onClick={() => navigate('/')}
+                style={{
+                  background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+                  border: 'none',
+                  borderRadius: '12px',
+                  padding: '10px 30px',
+                  fontWeight: 'bold'
+                }}
+              >
+                Go to Home
+              </Button>
+            </Card.Body>
+          </Card>
+        ) : (
+          <Row>
+            {userPosts.map((post) => (
+              <Col xs={12} key={post.id} className="mb-4">
+                <PostCard 
+                  post={post}
+                  onEdit={handleEditPost}
+                  onDelete={handleDeletePost}
+                  showActions={true}
+                />
+              </Col>
+            ))}
+          </Row>
+        )}
+      </Container>
+
+      {/* Edit Post Modal */}
+      <EditPostModal
+        show={showEditModal}
+        onHide={() => setShowEditModal(false)}
+        post={selectedPost}
+        onPostUpdated={handlePostUpdated}
+      />
+    </div>
+  );
+};
+
+export default Profile;
